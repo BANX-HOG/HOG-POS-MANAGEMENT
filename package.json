@@ -1,0 +1,14 @@
+{
+  "name": "hog-pos-management",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev:web": "npm run dev -w web",
+    "dev:mobile": "npm run start -w mobile",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down",
+    "db:migrate": "node packages/db/migrate.mjs",
+    "test": "npm test -w @hog/core",
+    "typecheck": "npm run typecheck -w @hog/core"
+  }
+}
