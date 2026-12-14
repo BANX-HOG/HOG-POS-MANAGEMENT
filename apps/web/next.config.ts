@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // El POS es 100% dinámico y autenticado; no usamos Cache Components por ahora.
+  transpilePackages: ["@hog/core"],
+  serverExternalPackages: ["pg"],
   turbopack: {
     rules: {
       "*.css": {
