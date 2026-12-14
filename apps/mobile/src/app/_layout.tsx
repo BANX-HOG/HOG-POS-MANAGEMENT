@@ -1,18 +1,36 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
-
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { SesionProvider, useSesion } from '@/lib/sesion';
+import { colores } from '@/lib/tema';
 
 SplashScreen.preventAutoHideAsync();
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+function Navegacion() {
+  const { cargando, token } = useSesion();
+  useEffect(() => {
+    if (!cargando) SplashScreen.hideAsync();
+  }, [cargando]);
+  if (cargando) return null;
+
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colores.crema } }}>
+      <Stack.Protected guard={Boolean(token)}>
+        <Stack.Screen name="(tabs)" />
+      </Stack.Protected>
+      <Stack.Protected guard={!token}>
+        <Stack.Screen name="entrar" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+export default function Layout() {
+  return (
+    <SesionProvider>
+      <StatusBar style="dark" />
+      <Navegacion />
+    </SesionProvider>
   );
 }

@@ -7,6 +7,7 @@ const SECCIONES = [
   { href: "/productos", nombre: "Productos" },
   { href: "/inventario", nombre: "Inventario" },
   { href: "/caja", nombre: "Caja" },
+  { href: "/checador", nombre: "Checador" },
 ] as const;
 
 export default async function LayoutApp({ children }: { children: React.ReactNode }) {
