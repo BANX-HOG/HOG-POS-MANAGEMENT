@@ -22,7 +22,8 @@ cp .env.example .env
 npm run db:up        # Postgres 17 en Docker
 npm run db:migrate   # aplica packages/db/migrations
 npm test             # pruebas de packages/core
-npm run dev:web      # http://localhost:3000
+cp apps/web/.env.example apps/web/.env.local   # pon un BETTER_AUTH_SECRET propio
+npm run dev:web      # http://localhost:3000: crea tu cuenta, tu negocio y empieza a vender
 npm run dev:mobile   # Expo: abre en Android, iOS o web
 ```
 
@@ -36,3 +37,11 @@ PostgREST). Mientras tanto todo corre local contra Postgres en Docker.
 Cada tabla de negocio tiene `empresa_id`. El backend fija `app.empresa_id` en cada petición y las
 políticas RLS impiden leer o escribir datos de otra empresa. Las tablas usan `FORCE ROW LEVEL
 SECURITY`, así que la conexión de la app no debe ser dueña de las tablas ni superusuario.
+
+## Web (apps/web)
+
+- Inicio de sesión con Better Auth (correo y contraseña) y alta del negocio con su primera sucursal.
+- Vender: catálogo por categorías, cuenta con IVA desglosado, propina y cobro en efectivo con cambio.
+  El cobro con tarjeta queda deshabilitado hasta integrar BanxPay.
+- Productos, inventario (entradas, mermas, ajustes) y caja (abrir turno, corte con faltante o sobrante).
+- Toda consulta de negocio pasa por `conEmpresa()`, que fija la empresa y asume el rol `hog_rls`.
