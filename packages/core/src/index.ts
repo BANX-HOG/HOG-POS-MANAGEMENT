@@ -5,3 +5,6 @@ export * from "./ventas.ts";
 export * from "./inventario.ts";
 export * from "./caja.ts";
 export * from "./geocerca.ts";
+export * from "./cobro.ts";
+export * from "./descuentos.ts";
+export * from "./cuenta.ts";

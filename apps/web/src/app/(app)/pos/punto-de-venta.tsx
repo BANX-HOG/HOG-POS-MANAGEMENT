@@ -1,7 +1,17 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { aplicarPagos, calcularVenta, formatoMXN, propinaPorPorcentaje, type TasaIvaBp } from "@hog/core";
+import {
+  armarCobro,
+  billetesSugeridos,
+  etiquetaDescuento,
+  formatoMXN,
+  prepararCuenta,
+  type FormaPropina,
+  type ModoCobro,
+  type TasaIvaBp,
+  type TipoDescuento,
+} from "@hog/core";
 import { registrarVenta } from "./actions";
 
 export interface ProductoPos {
@@ -14,15 +24,29 @@ export interface ProductoPos {
   unidad: string;
 }
 
+export interface DescuentoPos {
+  id: string;
+  nombre: string;
+  tipo: TipoDescuento;
+  valor: number;
+}
+
 type Linea = { producto: ProductoPos; cantidad: number };
 
 const PROPINAS = [0, 10, 15, 20];
 
-export function PuntoDeVenta({ productos }: { productos: ProductoPos[] }) {
+const aCentavos = (texto: string) => Math.round(Number(texto.replace(/[$,\s]/g, "")) * 100) || 0;
+
+export function PuntoDeVenta({ productos, descuentos }: { productos: ProductoPos[]; descuentos: DescuentoPos[] }) {
   const [lineas, setLineas] = useState<Linea[]>([]);
   const [buscar, setBuscar] = useState("");
   const [propina, setPropina] = useState(0);
+  const [propinaForma, setPropinaForma] = useState<FormaPropina>("EFECTIVO");
+  const [modo, setModo] = useState<ModoCobro>("EFECTIVO");
+  const [descuentoId, setDescuentoId] = useState<string | null>(null);
   const [recibido, setRecibido] = useState("");
+  const [enEfectivo, setEnEfectivo] = useState("");
+  const [referencia, setReferencia] = useState("");
   const [mensaje, setMensaje] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
   const [guardando, iniciar] = useTransition();
 
@@ -36,9 +60,10 @@ export function PuntoDeVenta({ productos }: { productos: ProductoPos[] }) {
     return [...grupos];
   }, [productos, buscar]);
 
-  const totales = useMemo(() => {
+  const descuento = descuentos.find((d) => d.id === descuentoId) ?? null;
+  const cuenta = useMemo(() => {
     if (lineas.length === 0) return null;
-    const base = calcularVenta(
+    return prepararCuenta(
       lineas.map((l) => ({
         productoId: l.producto.id,
         descripcion: l.producto.nombre,
@@ -47,12 +72,28 @@ export function PuntoDeVenta({ productos }: { productos: ProductoPos[] }) {
         precioIncluyeIva: l.producto.precioIncluyeIva,
         tasaIvaBp: l.producto.tasaIvaBp,
       })),
+      descuento,
+      propina,
     );
-    return calcularVenta(base.partidas, propinaPorPorcentaje(base.totalCentavos, propina));
-  }, [lineas, propina]);
+  }, [lineas, descuento, propina]);
+  const totales = cuenta?.totales ?? null;
 
-  const recibidoCentavos = Math.round(Number(recibido.replace(/[$,\s]/g, "")) * 100) || 0;
-  const pago = totales && recibidoCentavos > 0 ? aplicarPagos(totales.porCobrarCentavos, [{ metodo: "EFECTIVO", montoCentavos: recibidoCentavos }]) : null;
+  // En efectivo la propina se deja en efectivo; con tarjeta se puede dejar en cualquiera de las dos.
+  const formaPropina: FormaPropina = modo === "EFECTIVO" ? "EFECTIVO" : propinaForma;
+  const cobro = cuenta
+    ? armarCobro(cuenta.totales.totalCentavos, {
+        modo,
+        recibidoCentavos: aCentavos(recibido),
+        propinaCentavos: cuenta.propinaCentavos,
+        propinaForma: formaPropina,
+        enEfectivoCentavos: aCentavos(enEfectivo),
+        referencia,
+      })
+    : null;
+  const efectivoPorRecibir = cuenta
+    ? (modo === "DIVIDIDO" ? aCentavos(enEfectivo) : modo === "EFECTIVO" ? cuenta.totales.totalCentavos : 0) +
+      (formaPropina === "EFECTIVO" ? cuenta.propinaCentavos : 0)
+    : 0;
 
   function agregar(p: ProductoPos) {
     setMensaje(null);
@@ -69,21 +110,35 @@ export function PuntoDeVenta({ productos }: { productos: ProductoPos[] }) {
     );
   }
 
+  function limpiar() {
+    setLineas([]);
+    setPropina(0);
+    setRecibido("");
+    setEnEfectivo("");
+    setReferencia("");
+    setDescuentoId(null);
+    setModo("EFECTIVO");
+  }
+
   function cobrar() {
-    if (!totales) return;
-    const monto = recibidoCentavos || totales.porCobrarCentavos;
+    if (!cuenta || !cobro?.ok) return;
     iniciar(async () => {
       const r = await registrarVenta({
         id: crypto.randomUUID(),
         partidas: lineas.map((l) => ({ productoId: l.producto.id, cantidad: l.cantidad })),
-        propinaCentavos: totales.propinaCentavos,
-        pagos: [{ metodo: "EFECTIVO", montoCentavos: monto }],
+        descuentoId,
+        cobro: {
+          modo,
+          recibidoCentavos: aCentavos(recibido),
+          propinaCentavos: cuenta.propinaCentavos,
+          propinaForma: formaPropina,
+          enEfectivoCentavos: aCentavos(enEfectivo),
+          referencia,
+        },
       });
       if (r.ok) {
-        setMensaje({ tipo: "ok", texto: `Venta #${r.folio} registrada. Cambio: ${formatoMXN(r.cambioCentavos)}` });
-        setLineas([]);
-        setPropina(0);
-        setRecibido("");
+        setMensaje({ tipo: "ok", texto: `Venta #${r.folio} registrada.${r.cambioCentavos > 0 ? ` Cambio: ${formatoMXN(r.cambioCentavos)}` : ""}` });
+        limpiar();
       } else {
         setMensaje({ tipo: "error", texto: r.error });
       }
@@ -128,34 +183,109 @@ export function PuntoDeVenta({ productos }: { productos: ProductoPos[] }) {
           </ul>
         )}
 
-        {totales && (
+        {totales && cuenta && (
           <>
+            {descuentos.length > 0 && (
+              <div className="space-y-1">
+                <p className="etiqueta">Descuento</p>
+                <div className="flex flex-wrap gap-2">
+                  {descuentos.map((d) => (
+                    <button
+                      key={d.id}
+                      onClick={() => setDescuentoId(descuentoId === d.id ? null : d.id)}
+                      className={descuentoId === d.id ? "boton px-3 py-1 text-sm" : "boton-secundario px-3 py-1 text-sm"}
+                    >
+                      {d.nombre} · {etiquetaDescuento(d)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="space-y-1 border-t border-tinta/10 pt-3 text-sm">
+              {totales.descuentoCentavos > 0 && <Fila nombre="Descuento" valor={`−${formatoMXN(totales.descuentoCentavos)}`} />}
               <Fila nombre="Subtotal" valor={formatoMXN(totales.subtotalCentavos)} />
               <Fila nombre="IVA" valor={formatoMXN(totales.ivaCentavos)} />
-              <Fila nombre="Total" valor={formatoMXN(totales.totalCentavos)} />
+              <Fila nombre="Total" valor={formatoMXN(totales.totalCentavos)} fuerte />
             </div>
-            <div className="space-y-1">
-              <p className="etiqueta">Propina</p>
-              <div className="flex gap-2">
-                {PROPINAS.map((p) => (
-                  <button key={p} onClick={() => setPropina(p)} className={propina === p ? "boton flex-1 px-2" : "boton-secundario flex-1 px-2"}>
-                    {p}%
-                  </button>
-                ))}
-              </div>
-            </div>
-            <Fila nombre="Por cobrar" valor={formatoMXN(totales.porCobrarCentavos)} fuerte />
-            <label className="space-y-1">
-              <span className="etiqueta">Efectivo recibido</span>
-              <input className="campo" inputMode="decimal" placeholder={(totales.porCobrarCentavos / 100).toFixed(2)} value={recibido} onChange={(e) => setRecibido(e.target.value)} />
-            </label>
-            {pago && pago.faltanteCentavos > 0 && <p className="text-sm text-red-700">Faltan {formatoMXN(pago.faltanteCentavos)}</p>}
-            {pago && pago.cambioCentavos > 0 && <p className="text-sm text-hog">Cambio: {formatoMXN(pago.cambioCentavos)}</p>}
-            <button className="boton py-3 text-lg" disabled={guardando || (pago?.faltanteCentavos ?? 0) > 0} onClick={cobrar}>
-              {guardando ? "Registrando…" : "Cobrar en efectivo"}
+
+            {cuenta.cortesia ? (
+              <p className="rounded-lg bg-crema p-3 text-sm">
+                Cortesía: no se cobra. Se registra {formatoMXN(cuenta.costoCortesiaCentavos)} a precio de lista.
+              </p>
+            ) : (
+              <>
+                <div className="space-y-1">
+                  <p className="etiqueta">Forma de pago</p>
+                  <div className="flex gap-2">
+                    {(["EFECTIVO", "TARJETA", "DIVIDIDO"] as const).map((m) => (
+                      <button key={m} onClick={() => setModo(m)} className={modo === m ? "boton flex-1 px-2" : "boton-secundario flex-1 px-2"}>
+                        {m === "EFECTIVO" ? "Efectivo" : m === "TARJETA" ? "Tarjeta" : "Dividir"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <p className="etiqueta">Propina{cuenta.propinaCentavos > 0 ? ` · ${formatoMXN(cuenta.propinaCentavos)}` : ""}</p>
+                  <div className="flex gap-2">
+                    {PROPINAS.map((p) => (
+                      <button key={p} onClick={() => setPropina(p)} className={propina === p ? "boton flex-1 px-2" : "boton-secundario flex-1 px-2"}>
+                        {p}%
+                      </button>
+                    ))}
+                  </div>
+                  {modo !== "EFECTIVO" && cuenta.propinaCentavos > 0 && (
+                    <div className="flex gap-2 pt-1 text-sm">
+                      <span className="self-center text-tinta/60">La propina la deja en</span>
+                      {(["TARJETA", "EFECTIVO"] as const).map((f) => (
+                        <button key={f} onClick={() => setPropinaForma(f)} className={propinaForma === f ? "boton px-3 py-1" : "boton-secundario px-3 py-1"}>
+                          {f === "TARJETA" ? "Tarjeta" : "Efectivo"}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                {modo === "DIVIDIDO" && (
+                  <label className="space-y-1">
+                    <span className="etiqueta">¿Cuánto paga en efectivo?</span>
+                    <input className="campo" inputMode="decimal" value={enEfectivo} onChange={(e) => setEnEfectivo(e.target.value)} />
+                  </label>
+                )}
+                {modo !== "EFECTIVO" && (
+                  <>
+                    <p className="text-sm">
+                      Cobra en la terminal:{" "}
+                      <strong className="tabular-nums">
+                        {formatoMXN(
+                          cuenta.totales.totalCentavos - (modo === "DIVIDIDO" ? aCentavos(enEfectivo) : 0) + (formaPropina === "TARJETA" ? cuenta.propinaCentavos : 0),
+                        )}
+                      </strong>
+                    </p>
+                    <label className="space-y-1">
+                      <span className="etiqueta">Referencia del voucher (opcional)</span>
+                      <input className="campo" value={referencia} onChange={(e) => setReferencia(e.target.value)} />
+                    </label>
+                  </>
+                )}
+                {efectivoPorRecibir > 0 && (
+                  <label className="space-y-1">
+                    <span className="etiqueta">Efectivo recibido · {formatoMXN(efectivoPorRecibir)}</span>
+                    <input className="campo" inputMode="decimal" placeholder={(efectivoPorRecibir / 100).toFixed(2)} value={recibido} onChange={(e) => setRecibido(e.target.value)} />
+                    <div className="grid grid-cols-4 gap-2">
+                      {billetesSugeridos(efectivoPorRecibir).map((b) => (
+                        <button key={b} onClick={() => setRecibido((b / 100).toFixed(2))} className="boton-secundario px-1 py-1 text-sm">
+                          {formatoMXN(b)}
+                        </button>
+                      ))}
+                    </div>
+                  </label>
+                )}
+              </>
+            )}
+            {cobro && !cobro.ok && (recibido || enEfectivo || modo !== "EFECTIVO") && <p className="text-sm text-red-700">{cobro.error}</p>}
+            {cobro?.ok && cobro.cambioCentavos > 0 && <p className="text-lg font-semibold text-hog">Cambio: {formatoMXN(cobro.cambioCentavos)}</p>}
+            <button className="boton py-3 text-lg" disabled={guardando || !cobro?.ok} onClick={cobrar}>
+              {guardando ? "Registrando…" : cuenta.cortesia ? "Registrar cortesía" : `Cobrar ${formatoMXN(cuenta.totales.totalCentavos + cuenta.propinaCentavos)}`}
             </button>
-            <button className="boton-secundario" disabled title="Se activa con BanxPay">Cobrar con tarjeta (próximamente)</button>
           </>
         )}
         {mensaje && <p className={`text-sm ${mensaje.tipo === "ok" ? "text-hog" : "text-red-700"}`}>{mensaje.texto}</p>}

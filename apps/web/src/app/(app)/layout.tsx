@@ -6,6 +6,7 @@ const SECCIONES = [
   { href: "/pos", nombre: "Vender" },
   { href: "/productos", nombre: "Productos" },
   { href: "/inventario", nombre: "Inventario" },
+  { href: "/descuentos", nombre: "Descuentos" },
   { href: "/caja", nombre: "Caja" },
   { href: "/checador", nombre: "Checador" },
 ] as const;

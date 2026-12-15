@@ -12,8 +12,10 @@ export const GET = conSesion(async (ctx) => {
        WHERE p.activo AND p.tipo <> 'INSUMO'
        ORDER BY c.orden NULLS LAST, c.nombre NULLS LAST, p.nombre`,
     );
+    const { rows: descuentos } = await db.query("SELECT id, nombre, tipo, valor FROM descuentos WHERE activo ORDER BY nombre");
     return {
       cajaAbierta: Boolean(turno),
+      descuentos: descuentos.map((d) => ({ id: d.id, nombre: d.nombre, tipo: d.tipo, valor: num(d.valor) })),
       productos: rows.map((p) => ({
         id: p.id,
         nombre: p.nombre,
