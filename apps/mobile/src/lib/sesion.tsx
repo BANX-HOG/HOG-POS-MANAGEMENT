@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { almacen } from './almacen';
 import { ErrorApi, iniciarSesion, llamar, type Contexto } from './api';
+import { guardarJSON, leerJSON } from './disco';
 
 interface Sesion {
   cargando: boolean;
@@ -12,6 +13,7 @@ interface Sesion {
 
 const SesionContext = createContext<Sesion | null>(null);
 const CLAVE = 'hog-token';
+const CONTEXTO = 'contexto';
 
 export function SesionProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
@@ -20,9 +22,18 @@ export function SesionProvider({ children }: { children: ReactNode }) {
 
   const cargarContexto = useCallback(async (t: string) => {
     try {
-      setContexto(await llamar<Contexto>('/api/v1/yo', t));
+      const ctx = await llamar<Contexto>('/api/v1/yo', t);
+      setContexto(ctx);
       setToken(t);
+      await guardarJSON(CONTEXTO, ctx);
     } catch (e) {
+      // Sin red: se sigue con la última sesión conocida para poder vender sin internet.
+      const guardado = e instanceof ErrorApi && e.estado === 401 ? null : await leerJSON<Contexto>(CONTEXTO);
+      if (guardado) {
+        setContexto(guardado);
+        setToken(t);
+        return;
+      }
       if (e instanceof ErrorApi && e.estado === 401) await almacen.borrar(CLAVE);
       setToken(null);
       setContexto(null);

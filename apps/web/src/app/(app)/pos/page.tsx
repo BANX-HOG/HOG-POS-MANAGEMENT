@@ -2,11 +2,11 @@ import Link from "next/link";
 import { conEmpresa, num } from "@/lib/db";
 import { contexto } from "@/lib/contexto";
 import { turnoAbierto } from "@/lib/caja";
-import { PuntoDeVenta, type ProductoPos } from "./punto-de-venta";
+import { PuntoDeVenta, type DescuentoPos, type ProductoPos } from "./punto-de-venta";
 
 export default async function Pos() {
   const ctx = await contexto();
-  const { turno, productos } = await conEmpresa(ctx.empresa.id, async (db) => {
+  const { turno, productos, descuentos } = await conEmpresa(ctx.empresa.id, async (db) => {
     const turno = await turnoAbierto(db, ctx.sucursal.id);
     const { rows } = await db.query(
       `SELECT p.id, p.nombre, p.precio_centavos, p.tasa_iva_bp, p.precio_incluye_iva, p.unidad, c.nombre AS categoria
@@ -14,7 +14,8 @@ export default async function Pos() {
        WHERE p.activo AND p.tipo <> 'INSUMO'
        ORDER BY c.orden NULLS LAST, c.nombre NULLS LAST, p.nombre`,
     );
-    return { turno, productos: rows };
+    const { rows: descuentos } = await db.query("SELECT id, nombre, tipo, valor FROM descuentos WHERE activo ORDER BY nombre");
+    return { turno, productos: rows, descuentos };
   });
 
   if (!turno) {
@@ -36,5 +37,6 @@ export default async function Pos() {
     precioIncluyeIva: p.precio_incluye_iva,
     unidad: p.unidad,
   }));
-  return <PuntoDeVenta productos={lista} />;
+  const listaDescuentos: DescuentoPos[] = descuentos.map((d) => ({ id: d.id, nombre: d.nombre, tipo: d.tipo, valor: num(d.valor) }));
+  return <PuntoDeVenta productos={lista} descuentos={listaDescuentos} />;
 }

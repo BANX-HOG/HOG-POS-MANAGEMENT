@@ -1,5 +1,7 @@
 import { Tabs } from 'expo-router';
 import { Text, type ColorValue } from 'react-native';
+import { useCola, useSincronizarCola } from '@/lib/cola';
+import { useSesion } from '@/lib/sesion';
 import { colores } from '@/lib/tema';
 
 const icono = (simbolo: string) =>
@@ -8,6 +10,9 @@ const icono = (simbolo: string) =>
   };
 
 export default function LayoutTabs() {
+  const { token } = useSesion();
+  const pendientes = useCola();
+  useSincronizarCola(token);
   return (
     <Tabs
       screenOptions={{
@@ -19,7 +24,10 @@ export default function LayoutTabs() {
       }}>
       <Tabs.Screen name="index" options={{ title: 'Vender', tabBarIcon: icono('$') }} />
       <Tabs.Screen name="checador" options={{ title: 'Checador', tabBarIcon: icono('◷') }} />
-      <Tabs.Screen name="cuenta" options={{ title: 'Cuenta', tabBarIcon: icono('☰') }} />
+      <Tabs.Screen
+        name="cuenta"
+        options={{ title: 'Cuenta', tabBarIcon: icono('☰'), tabBarBadge: pendientes.length > 0 ? pendientes.length : undefined }}
+      />
     </Tabs>
   );
 }

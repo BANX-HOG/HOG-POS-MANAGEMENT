@@ -41,9 +41,14 @@ SECURITY`, así que la conexión de la app no debe ser dueña de las tablas ni s
 ## Web (apps/web)
 
 - Inicio de sesión con Better Auth (correo y contraseña) y alta del negocio con su primera sucursal.
-- Vender: catálogo por categorías, cuenta con IVA desglosado, propina y cobro en efectivo con cambio.
-  El cobro con tarjeta queda deshabilitado hasta integrar BanxPay.
-- Productos, inventario (entradas, mermas, ajustes) y caja (abrir turno, corte con faltante o sobrante).
+- Vender: catálogo por categorías, cuenta con IVA desglosado, descuentos y cortesías, propina y cobro
+  en efectivo, tarjeta o dividido. La propina se registra en el pago con el que se dejó (efectivo o
+  tarjeta). La tarjeta se cobra en una terminal externa y aquí solo se registra (monto y referencia)
+  hasta integrar BanxPay.
+- Descuentos: porcentaje, monto fijo o cortesía. La cortesía no es venta: se registra a precio de lista.
+- Productos, inventario (entradas, mermas, ajustes) y caja: abrir turno, gastos y retiros de caja,
+  corte con desglose por forma de pago, vendedor, producto, descuentos y cortesías, y CSV para Excel.
+  Al cerrar se guarda una copia fija del corte.
 - Toda consulta de negocio pasa por `conEmpresa()`, que fija la empresa y asume el rol `hog_rls`.
 - Checador web con geocerca opcional por sucursal.
 
@@ -56,7 +61,7 @@ de `/api/auth/sign-in/email`). Encabezados opcionales `x-empresa` y `x-sucursal`
 | --- | --- |
 | `GET /api/v1/yo` | Usuario, empresa, sucursal activa y sucursales |
 | `GET /api/v1/catalogo` | Productos activos y si la caja está abierta |
-| `POST /api/v1/ventas` | Registra una venta. Idempotente por `id` (uuid del dispositivo) |
+| `POST /api/v1/ventas` | Registra una venta. Idempotente por `id` (uuid del dispositivo). Cuerpo: `partidas`, `descuentoId`, `cobro` (`modo`, `recibidoCentavos`, `propinaCentavos`, `propinaForma`, `enEfectivoCentavos`, `referencia`) y, si se hizo sin red, `sinConexion`, `creadaEn` y `totalDispositivoCentavos` |
 | `GET/POST /api/v1/jornada` | Últimas checadas / registra ENTRADA o SALIDA con ubicación |
 
 ## App (apps/mobile)
@@ -64,3 +69,8 @@ de `/api/auth/sign-in/email`). Encabezados opcionales `x-empresa` y `x-sucursal`
 Expo SDK 58 para Android, iOS y web. Pestañas Vender, Checador y Cuenta. Configura
 `EXPO_PUBLIC_API_URL` en `apps/mobile/.env` (en un teléfono usa la IP de tu computadora, no
 `localhost`). El token se guarda en el llavero del dispositivo (expo-secure-store).
+
+Sin señal la app sigue vendiendo con el último catálogo guardado: la venta se guarda en el teléfono
+(`src/lib/cola.ts`) y se sube sola cada 30 segundos o al volver a la app. El servidor usa sus propios
+precios; si no cuadran con lo que vio el cliente, o la venta llega después del corte, lo anota en la
+bitácora (`VENTA_SIN_CONEXION_*`, `VENTA_DESPUES_DEL_CORTE`).
